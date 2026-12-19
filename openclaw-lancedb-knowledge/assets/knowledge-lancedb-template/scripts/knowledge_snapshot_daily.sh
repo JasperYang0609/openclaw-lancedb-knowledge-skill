@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 ROOT="${OPENCLAW_LANCEDB_ROOT:-${HOME}/.openclaw/workspace/knowledge-lancedb}"
 SNAPSHOT_ROOT="${OPENCLAW_LANCEDB_SNAPSHOT_ROOT:?OPENCLAW_LANCEDB_SNAPSHOT_ROOT is required}"
@@ -10,14 +11,51 @@ if [[ "$SNAPSHOT_ROOT" != /* ]]; then
   echo "[knowledge-snapshot] snapshot root must be absolute" >&2
   exit 64
 fi
+mkdir -p "$ROOT/data"
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
   echo "[knowledge-snapshot] index lock is active; refusing an inconsistent snapshot" >&2
   exit 75
 fi
 cleanup() { rmdir "$LOCK_DIR" 2>/dev/null || true; }
 trap cleanup EXIT
+ACTIVE_PID=""
+stop_child() {
+  local sig="$1" code="$2"
+  trap '' INT TERM HUP
+  if [[ -n "$ACTIVE_PID" ]]; then
+    kill -s "$sig" "$ACTIVE_PID" 2>/dev/null || true
+    wait "$ACTIVE_PID" 2>/dev/null || true
+  fi
+  exit "$code"
+}
+trap 'stop_child INT 130' INT
+trap 'stop_child TERM 143' TERM
+trap 'stop_child HUP 129' HUP
+run_guarded() {
+  "$@" &
+  ACTIVE_PID=$!
+  wait "$ACTIVE_PID"
+  ACTIVE_PID=""
+}
 
 cd "$ROOT"
+# An explicit context (including an empty one), a pinned policy, or a retained
+# receipt selects the managed contract. A broken link must not select standalone.
+managed=0
+if [[ -n "${OPENCLAW_BACKUP_CHAIN_CONTEXT+x}" ]]; then
+  managed=1
+fi
+for marker in config/managed-backup-chain.json reports/managed-{index,snapshot}-closeout.json; do
+  if [[ -e "$marker" || -L "$marker" ]]; then
+    managed=1
+  fi
+done
+if [[ "$managed" == 1 ]]; then
+  run_guarded python3 scripts/managed_backup_closeout.py snapshot
+  exit 0
+fi
+
+# Preserve the independent snapshot contract for installations without a chain.
 STATUS_JSON="$(node src/cli.js status)"
 ROW_COUNT="$(printf '%s' "$STATUS_JSON" | node -e '
 let input = "";
@@ -61,7 +99,7 @@ else
   FALLBACK_ARGS=(--stale-fallback-name "repair-$TODAY-post-index-$SNAPSHOT_STAMP")
 fi
 
-python3 scripts/snapshot_knowledge_assets.py \
+run_guarded python3 scripts/snapshot_knowledge_assets.py \
   --backup-root "$SNAPSHOT_ROOT" \
   --snapshot-name "$SNAPSHOT_NAME" \
   --reuse-existing \

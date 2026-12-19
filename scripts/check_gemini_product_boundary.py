@@ -40,6 +40,7 @@ EXPECTED_TEMPLATE_SCRIPTS = {
     "knowledge_index_incremental.sh",
     "knowledge_search.sh",
     "knowledge_snapshot_daily.sh",
+    "managed_backup_closeout.py",
     "post_run_check.mjs",
     "snapshot_knowledge_assets.py",
 }

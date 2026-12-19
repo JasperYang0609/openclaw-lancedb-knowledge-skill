@@ -323,6 +323,32 @@ async function commandIndex(config) {
 }
 
 
+// Exact legacy JSON-array bytes, without a corpus-wide string or copied vectors.
+// Only one row is serialized at a time; reject pathological single values before
+// stringify expansion rather than truncate, omit fields, or report a partial hash.
+export function auditedRowsSha256(rows, selected) {
+  rows.sort((a, b) => String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0);
+  const hash = crypto.createHash('sha256');
+  hash.update('[');
+  for (let i = 0; i < rows.length; i++) {
+    if (i) hash.update(',');
+    hash.update('[');
+    for (let j = 0; j < selected.length; j++) {
+      if (j) hash.update(',');
+      const field = selected[j];
+      const value = field === 'vector' ? Array.from(rows[i].vector?.toArray?.() || rows[i].vector || []) : rows[i][field] ?? null;
+      if ((typeof value === 'string' && value.length > 16 * 1024 * 1024) ||
+          (Array.isArray(value) && value.length > 65536)) {
+        throw new Error('[audit] single field exceeds safe serialization bound; no hash published');
+      }
+      hash.update(JSON.stringify(value) ?? 'null');
+    }
+    hash.update(']');
+  }
+  hash.update(']');
+  return hash.digest('hex');
+}
+
 async function validateSyncStateTable(config, table, built) {
   const schema = await table.schema();
   const fields = new Map(schema.fields.map((field) => [field.name, field]));
@@ -350,13 +376,13 @@ async function validateSyncStateTable(config, table, built) {
     'ai_tags_json', 'ai_importance', 'ai_summary', 'ai_decisions_json', 'ai_risks_json',
     'ai_action_items_json', 'ai_confidence', 'ai_needs_review', 'ai_enrichment_status',
     'ai_enrichment_model', 'ai_enrichment_schema_version', 'embedding_provider',
-    'embedding_model', 'embedding_dimensions'
+    'embedding_model', 'embedding_dimensions', 'vector'
   ];
   const rows = await table.query().select(selected).toArray();
   if (rows.length !== expected.size) {
     throw new Error(`[sync-state] table rows ${rows.length} do not match current chunks ${expected.size}; run a full index rebuild`);
   }
-  const exactFields = selected.filter((name) => !['id', 'embedding_provider', 'embedding_model', 'embedding_dimensions'].includes(name));
+  const exactFields = selected.filter((name) => !['id', 'embedding_provider', 'embedding_model', 'embedding_dimensions', 'vector'].includes(name));
   for (const row of rows) {
     const wanted = expected.get(row.id);
     if (!wanted) throw new Error(`[sync-state] table contains an unexpected chunk id; run a full index rebuild`);
@@ -371,6 +397,8 @@ async function validateSyncStateTable(config, table, built) {
     expected.delete(row.id);
   }
   if (expected.size) throw new Error('[sync-state] table is missing current chunks; run a full index rebuild');
+  // Digest the exact audited content/metadata/embedding identity rows in ID order.
+  return auditedRowsSha256(rows, selected);
 }
 
 async function commandSyncState(config) {
@@ -500,7 +528,7 @@ async function commandAudit(config) {
   let table;
   try { table = await db.openTable(tableName); }
   catch { throw new Error(`[audit] table ${tableName} is missing; run a full index rebuild`); }
-  await validateSyncStateTable(config, table, built);
+  const rowsSha256 = await validateSyncStateTable(config, table, built);
   const rows = await table.query().select([
     'source_type', 'deterministic_tags_json', 'ai_tags_json', 'ai_enrichment_status'
   ]).toArray();
@@ -525,6 +553,7 @@ async function commandAudit(config) {
     deterministicTagsNonEmpty,
     aiTagsNonEmpty,
     privacy,
+    rowsSha256,
     metadataExactMatch: true,
     embeddingIdentityMatch: true
   }, null, 2));

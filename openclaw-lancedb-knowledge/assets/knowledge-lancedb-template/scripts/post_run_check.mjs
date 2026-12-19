@@ -53,7 +53,8 @@ record("enrichment contract exists", await exists("config/enrichment-contract.md
 const wrapper = await fs.readFile(path.join(root, "scripts/knowledge_index_incremental.sh"), "utf8");
 record("incremental wrapper uses lock", wrapper.includes("index.lock") && wrapper.includes("mkdir \"$LOCK_DIR\""));
 record("incremental wrapper rotates reports", wrapper.includes("rotate_reports"));
-record("incremental wrapper uses dedicated Keychain", wrapper.includes("gemini_embedding_keychain.py run -- incremental"));
+const managedHelper = await fs.readFile(path.join(root, "scripts/managed_backup_closeout.py"), "utf8");
+record("incremental wrapper uses dedicated Keychain", wrapper.includes("managed_backup_closeout.py run-index") && managedHelper.includes('"scripts/gemini_embedding_keychain.py", "run", "--", "incremental"'));
 const searchWrapper = await fs.readFile(path.join(root, "scripts/knowledge_search.sh"), "utf8");
 record("search wrapper uses dedicated Keychain", searchWrapper.includes("gemini_embedding_keychain.py run -- search"));
 
