@@ -31,6 +31,8 @@ OPTIONAL_PATHS = (
     "package-lock.json",
     "reports/index-manifest.latest.json",
     "reports/incremental-manifest.latest.json",
+    "reports/managed-index-closeout.json",
+    "config/managed-backup-chain.json",
     "reports/source-scan.latest.json",
     "reports/benchmark.latest.json",
 )

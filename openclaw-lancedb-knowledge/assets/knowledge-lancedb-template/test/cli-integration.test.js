@@ -104,6 +104,8 @@ test('CLI indexes deterministic metadata, validates optional enrichment, and pas
   assert.equal(initialAudit.chunks, 3);
   assert.equal(initialAudit.sourceTypes.project_doc, 3);
   assert.equal(initialAudit.metadataExactMatch, true);
+  assert.match(initialAudit.rowsSha256, /^[a-f0-9]{64}$/);
+  assert.equal(JSON.parse(run(root, ['audit'])).rowsSha256, initialAudit.rowsSha256);
 
   const enrichmentInput = path.join(root, 'data/enrichment/input.jsonl');
   run(root, ['prepare-enrichment', '--output', enrichmentInput]);
@@ -137,6 +139,7 @@ test('CLI indexes deterministic metadata, validates optional enrichment, and pas
   const enrichedAudit = JSON.parse(run(root, ['audit']));
   assert.equal(enrichedAudit.ok, true);
   assert.equal(enrichedAudit.aiTagsNonEmpty, 1);
+  assert.notEqual(enrichedAudit.rowsSha256, initialAudit.rowsSha256);
 
   const db = await lancedb.connect(path.join(root, 'data/lancedb'));
   const table = await db.openTable('knowledge_chunks');
@@ -186,6 +189,17 @@ test('CLI indexes deterministic metadata, validates optional enrichment, and pas
   const incrementalReport = JSON.parse(fs.readFileSync(path.join(root, 'reports/incremental-manifest.latest.json'), 'utf8'));
   assert.equal(incrementalReport.changedFiles, 1);
   assert.equal(incrementalReport.previousRowsProtected, 1);
+  const beforeVectorChange = JSON.parse(run(root, ['audit'])).rowsSha256;
+  const original = rowsAfterIncremental[0];
+  const vector = Array.from(original.vector?.toArray?.() || original.vector);
+  const changedVector = [...vector];
+  changedVector[0] += 0.125;
+  await tableAfterIncremental.delete("id = '" + original.id + "'");
+  await tableAfterIncremental.add([{ ...original, vector: changedVector }]);
+  assert.notEqual(JSON.parse(run(root, ['audit'])).rowsSha256, beforeVectorChange);
+  await tableAfterIncremental.delete("id = '" + original.id + "'");
+  await tableAfterIncremental.add([{ ...original, vector }]);
+  assert.equal(JSON.parse(run(root, ['audit'])).rowsSha256, beforeVectorChange);
 });
 
 test('sync-state refuses to stamp a legacy table as schema v2', async () => {

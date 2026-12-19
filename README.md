@@ -78,6 +78,12 @@ Other operating systems fail closed instead of saving a plaintext API key. A
 reviewed credential backend is required before unattended cron can be marked
 `READY` on those systems.
 
+## Optional managed backup chain
+
+For installations managed by the Discord backup runner, follow the [managed closeout contract](openclaw-lancedb-knowledge/SKILL.md#managed-daily-backup-closeout). Core and raw backup must finish before incremental indexing. Confirm the matching index receipt before verifying the snapshot and its restore check. Busy locks, stale receipts or changed row identities are not successful runs. The audit computes its digest incrementally, including vector values, rather than creating one large JSON string.
+
+Standalone onboarding and snapshots remain available without a managed policy, context or receipts. Do not run both schedules. This source update does not install changes on an existing host or authorize any additional API use.
+
 ## What it includes
 
 - Model-agnostic / Opus-readable skill instructions

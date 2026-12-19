@@ -108,6 +108,22 @@ configured.
 10. **Back up the restore set.** Run `npm run snapshot:backup -- --backup-root <PATH>` so the LanceDB table, index state, embedding cache, deterministic tag rules, optional AI enrichment, and restore config are checksummed together.
 11. **Close out in order.** Create the final snapshot only after Raw backup, Core Backup, and LanceDB indexing closeouts. Pass every timestamp with `--require-after`, then require checksum verification, isolated restore, database open, row-count readback, and retention before reporting snapshot PASS.
 
+## Managed daily backup closeout
+
+Use this mode only when a backup owner supplies the daily context. Keep standalone onboarding unchanged for other installations. A managed snapshot never falls back to the standalone path if the caller is missing its context or policy. Do not schedule the standalone jobs alongside a managed chain. After reviewing the new chain and rollback plan, the operator must separately retire only the two exact former standalone schedules. Installing this skill does not change any job.
+
+The two fixed wrappers share an owner-pinned local policy file, `config/managed-backup-chain.json` (private regular JSON, mode 0600):
+
+```json
+{"schema":"managed-backup-chain-policy.v1","guildId":"SELECTED_GUILD","declarationKey":"SELECTED_BACKUP_CORE_DECLARATION_KEY","timezone":"Asia/Taipei"}
+```
+
+Pass the same absolute private JSON path in `OPENCLAW_BACKUP_CHAIN_CONTEXT` to both wrappers. Its exact schema is `backup-daily-chain-context.v1` with `guildId`, `declarationKey` (the selected backup Core role), `date`, `runId`, `rawCompletedAt` and `coreCompletedAt`. Use real successful closeout times, non-future, at most 24 hours old, on today's pinned timezone date, with Core ≤ Raw. Do not invent upstream evidence. If `TZ` is present it must match the policy exactly.
+
+The index wrapper publishes private atomic `reports/managed-index-closeout.json` only after incremental, conditional cache compaction, rotation and local exact-row audit complete. The snapshot wrapper requires that same full context and verified manifest/row hashes, and publishes `reports/managed-snapshot-closeout.json` only after freshness, checksum, isolated restore, DB open/rowcount and retention finish under the same index mutex. Snapshot freshness uses Raw, Core and index **completedAt**, never manifest indexedAt (which precedes compaction). Snapshot assets include the index receipt and pinned policy.
+
+Require both exit 0 and the matching full-context receipt. Lock contention exits 75, never success. Same-context verified index reentry avoids paid reindexing; verified snapshots reuse without recopying but still revalidate all gates. Different contexts or mismatched identities cannot reuse a receipt. Without context, manual incremental remains possible but produces no managed receipt; the snapshot wrapper refuses a missing context when a managed policy or receipt exists. Without a context, policy or receipt, independent snapshots keep the standalone manifest and restore checks. Direct manual snapshot CLI remains available for explicit non-chain maintenance.
+
 ## Bootstrap command
 
 From the installed skill folder:
