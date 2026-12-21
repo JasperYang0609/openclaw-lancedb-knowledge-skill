@@ -1,10 +1,23 @@
 # OpenClaw LanceDB Knowledge Skill — Gemini Edition
 
+## 客戶直接安裝 · install-2026.12.21
+
+在要使用的 OpenClaw 工作區安裝（需 Git，工具腳本使用 Python 3）。先核對來源，以下兩行分別為安裝和檢查：
+
+```sh
+openclaw skills install git:JasperYang0609/openclaw-lancedb-knowledge-skill@install-2026.12.21
+openclaw skills info openclaw-lancedb-knowledge
+```
+
+`skills info` 應顯示可用且來源為目前工作區。若已有同名技能，先停下來備份原目錄與設定，再由管理員確認升級；不要強制覆蓋。Git 版不會自動追蹤新版本。
+
+新對話可說：「請帶我設定 Gemini 知識庫，先預覽來源與費用，不傳資料、不啟用排程。」使用引導流程指定自己的專案名稱及核准目錄。只用 Google Gemini `gemini-embedding-001`；安裝技能不會建立索引。送出文件片段、付費和排程各須確認，請勿將金鑰貼在對話中。
+
 This public repository is the Google Gemini cloud-embedding edition of the OpenClaw LanceDB knowledge skill. It is pinned to `gemini-embedding-001`; the database and cache stay local, while redacted document chunks are sent to Google for embedding only after explicit approval.
 
 Need an offline edition with no cloud embedding API? Use [openclaw-lancedb-knowledge-embedding-local](https://github.com/JasperYang0609/openclaw-lancedb-knowledge-embedding-local).
 
-## Install
+## Alternative installers (choose one method only)
 
 ```bash
 npx skills add JasperYang0609/openclaw-lancedb-knowledge-skill@openclaw-lancedb-knowledge -g
